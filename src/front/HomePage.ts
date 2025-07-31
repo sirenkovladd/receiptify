@@ -3,11 +3,7 @@ import { NavLink } from "./utils";
 
 const { div, h1, h2, p, section } = van.tags;
 
-const FeatureCard = (
-	icon: string,
-	title: string,
-	description:string,
-) =>
+const FeatureCard = (icon: string, title: string, description: string) =>
 	div(
 		{ class: "feature-card" },
 		div({ class: "feature-icon" }, icon),
@@ -15,11 +11,7 @@ const FeatureCard = (
 		p(description),
 	);
 
-const HowItWorksStep = (
-	step: number,
-	title: string,
-	description:string,
-) =>
+const HowItWorksStep = (step: number, title: string, description: string) =>
 	div(
 		{ class: "step-card" },
 		div({ class: "step-number" }, step),

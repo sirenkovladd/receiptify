@@ -1,3 +1,17 @@
+import {
+	ArcElement,
+	BarController,
+	BarElement,
+	CategoryScale,
+	Chart,
+	DoughnutController,
+	Legend,
+	LinearScale,
+	LineController,
+	LineElement,
+	PointElement,
+	Tooltip,
+} from "chart.js";
 import van, { type State } from "vanjs-core";
 import type { Card, Receipt } from "./main";
 import {
@@ -9,6 +23,20 @@ import {
 	storeNamesList,
 	tagsList,
 } from "./utils"; // import shared value
+
+Chart.register(
+	LineController,
+	CategoryScale,
+	LinearScale,
+	PointElement,
+	LineElement,
+	DoughnutController,
+	ArcElement,
+	BarController,
+	BarElement,
+	Tooltip,
+	Legend,
+);
 
 const {
 	div,
@@ -30,6 +58,7 @@ const {
 	ul,
 	li,
 	form,
+	canvas,
 } = van.tags;
 
 interface ProductItem {
@@ -522,6 +551,174 @@ const TransactionTaab = ({
 	);
 };
 
+const AnalyticsTab = ({ receipts }: { receipts: State<Receipt[]> }) => {
+	const spendingOverTimeCanvas = canvas({
+		class: "md3-card",
+		style: "margin-top: 16px;",
+	});
+	const spendingByCategoryCanvas = canvas({
+		class: "md3-card",
+		style: "margin-top: 16px;",
+	});
+	const spendingByStoreCanvas = canvas({
+		class: "md3-card",
+		style: "margin-top: 16px;",
+	});
+
+	let spendingOverTimeChart: Chart | null = null;
+	let spendingByCategoryChart: Chart | null = null;
+	let spendingByStoreChart: Chart | null = null;
+
+	const onMount = () => {
+		van.derive(() => {
+			const data = receipts.val;
+
+			// Spending over time
+			const spendingOverTimeData = data.reduce(
+				(acc, r) => {
+					const date = new Date(r.datetime).toLocaleDateString();
+					acc[date] = (acc[date] || 0) + parseFloat(r.totalAmount);
+					return acc;
+				},
+				{} as Record<string, number>,
+			);
+
+			if (spendingOverTimeChart) {
+				spendingOverTimeChart.data.labels = Object.keys(spendingOverTimeData);
+				spendingOverTimeChart.data.datasets[0].data =
+					Object.values(spendingOverTimeData);
+				spendingOverTimeChart.update();
+			} else {
+				spendingOverTimeChart = new Chart(
+					spendingOverTimeCanvas as HTMLCanvasElement,
+					{
+						type: "line",
+						data: {
+							labels: Object.keys(spendingOverTimeData),
+							datasets: [
+								{
+									label: "Spending over time",
+									data: Object.values(spendingOverTimeData),
+									fill: false,
+									borderColor: "rgb(75, 192, 192)",
+									tension: 0.1,
+								},
+							],
+						},
+					},
+				);
+			}
+
+			// Spending by category
+			const spendingByCategoryData = data.reduce(
+				(acc, r) => {
+					const category = r.type || "Other";
+					acc[category] = (acc[category] || 0) + parseFloat(r.totalAmount);
+					return acc;
+				},
+				{} as Record<string, number>,
+			);
+
+			if (spendingByCategoryChart) {
+				spendingByCategoryChart.data.labels = Object.keys(
+					spendingByCategoryData,
+				);
+				spendingByCategoryChart.data.datasets[0].data = Object.values(
+					spendingByCategoryData,
+				);
+				spendingByCategoryChart.update();
+			} else {
+				spendingByCategoryChart = new Chart(
+					spendingByCategoryCanvas as HTMLCanvasElement,
+					{
+						type: "doughnut",
+						data: {
+							labels: Object.keys(spendingByCategoryData),
+							datasets: [
+								{
+									label: "Spending by category",
+									data: Object.values(spendingByCategoryData),
+									backgroundColor: [
+										"rgb(255, 99, 132)",
+										"rgb(54, 162, 235)",
+										"rgb(255, 205, 86)",
+										"rgb(75, 192, 192)",
+										"rgb(153, 102, 255)",
+										"rgb(255, 159, 64)",
+									],
+									hoverOffset: 4,
+								},
+							],
+						},
+					},
+				);
+			}
+
+			// Spending by store
+			const spendingByStoreData = data.reduce(
+				(acc, r) => {
+					const store = r.storeName || "Other";
+					acc[store] = (acc[store] || 0) + parseFloat(r.totalAmount);
+					return acc;
+				},
+				{} as Record<string, number>,
+			);
+
+			if (spendingByStoreChart) {
+				spendingByStoreChart.data.labels = Object.keys(spendingByStoreData);
+				spendingByStoreChart.data.datasets[0].data =
+					Object.values(spendingByStoreData);
+				spendingByStoreChart.update();
+			} else {
+				spendingByStoreChart = new Chart(
+					spendingByStoreCanvas as HTMLCanvasElement,
+					{
+						type: "bar",
+						data: {
+							labels: Object.keys(spendingByStoreData),
+							datasets: [
+								{
+									label: "Spending by store",
+									data: Object.values(spendingByStoreData),
+									backgroundColor: [
+										"rgba(255, 99, 132, 0.2)",
+										"rgba(54, 162, 235, 0.2)",
+										"rgba(255, 206, 86, 0.2)",
+										"rgba(75, 192, 192, 0.2)",
+										"rgba(153, 102, 255, 0.2)",
+										"rgba(255, 159, 64, 0.2)",
+									],
+									borderColor: [
+										"rgb(255, 99, 132)",
+										"rgb(54, 162, 235)",
+										"rgb(255, 205, 86)",
+										"rgb(75, 192, 192)",
+										"rgb(153, 102, 255)",
+										"rgb(255, 159, 64)",
+									],
+									borderWidth: 1,
+								},
+							],
+						},
+					},
+				);
+			}
+		});
+	};
+
+	const onUnmount = () => {
+		spendingOverTimeChart?.destroy();
+		spendingByCategoryChart?.destroy();
+		spendingByStoreChart?.destroy();
+	};
+
+	return div({ onMount, onUnmount }, [
+		spendingOverTimeCanvas,
+		spendingByCategoryCanvas,
+		spendingByStoreCanvas,
+	]);
+};
+
 const getQueryStringFromHash = () => {
 	const hash = window.location.search;
 	const queryStringIndex = hash.indexOf("?");
@@ -810,7 +1007,9 @@ const DashboardPage = () => {
 							error: productsError,
 						});
 					}
-					// TODO - implement Analytics tab
+					if (activeTab.val === "analytics") {
+						return AnalyticsTab({ receipts: filteredAndSortedReceipts });
+					}
 					return "";
 				},
 			),
