@@ -170,6 +170,7 @@ nav a.active {
 	display: flex;
 	align-items: center;
 	justify-content: center;
+	text-decoration: none;
 }
 
 .md3-card {
@@ -558,6 +559,13 @@ textarea.md3-text-field {
 	padding: 12px;
 	border-radius: var(--md-sys-shape-corner-small);
 	background-color: var(--md-sys-color-error-container);
+}
+
+.info {
+	color: var(--md-sys-color-on-primary-container);
+	padding: 12px;
+	border-radius: var(--md-sys-shape-corner-small);
+	background-color: var(--md-sys-color-primary-container);
 }
 
 .md3-chip-set {

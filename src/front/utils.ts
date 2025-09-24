@@ -1,6 +1,5 @@
 import van, { type ChildDom } from "vanjs-core";
-import type { Card, Tag } from "../back/db";
-import type { ReceiptUpload } from "./main";
+import type { Card, ReceiptUpload, Tag } from "../back/db";
 
 const { a } = van.tags;
 
@@ -16,7 +15,7 @@ const getStoredUser = () => {
 export const authUser = van.state<{ name: string } | null>(getStoredUser());
 
 export const page = van.state(location.pathname);
-export const routerParam = van.state<object>({});
+export const routerParam = van.state<Record<string, string>>({});
 
 export const jumpPath = (path: string) => {
 	window.history.pushState({}, "", path);
@@ -32,12 +31,14 @@ export const NavLink = (
 		path: string;
 		onclick?: () => void;
 		class?: string;
+		style?: string;
 	},
 	...rest: readonly ChildDom[]
 ) =>
 	a(
 		{
 			href: opt.path,
+			style: opt.style || "",
 			onclick: (e: Event) => {
 				e.preventDefault();
 				opt.onclick?.();

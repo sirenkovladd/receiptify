@@ -1,6 +1,6 @@
 import van from "vanjs-core";
 
-const { div, h1, p } = van.tags;
+const { div, h1, p, button } = van.tags;
 const NotFoundPage = () =>
 	div(
 		{ class: "md3-container" },

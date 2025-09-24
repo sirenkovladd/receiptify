@@ -67,7 +67,7 @@ export class CardRouter {
 						headers: { "Content-Type": "application/json" },
 					});
 				},
-			} as RouterTypes.RouteValue<string>,
+			} as RouterTypes.RouteValue<"/api/card/:id">,
 		};
 	}
 }

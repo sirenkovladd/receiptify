@@ -1,9 +1,6 @@
+import { dbConfig } from "../src/back/config";
 import { getModels } from "../src/back/db";
-import { DB } from "../src/back/db/client";
-
-const config = {};
-const sql = new DB(config);
-const models = getModels(sql);
+import { getInstance } from "../src/back/db/client";
 
 const [username, email, password] = process.argv.slice(2);
 
@@ -12,4 +9,10 @@ if (!username || !email || !password) {
 	process.exit(1);
 }
 
-models.userModel.createUser(username, email, await Bun.password.hash(password));
+const db = await getInstance(dbConfig);
+const models = await getModels(db);
+await models.userModel.createUser(
+	username,
+	email,
+	await Bun.password.hash(password),
+);

@@ -205,6 +205,7 @@ export const EditForm = (
 		accept: "image/*",
 	});
 	const statusMessage = van.state("");
+	const statusType = van.state<"info" | "error">("info");
 	const storeName = van.state(data.storeName || "");
 	const type = van.state(data.type || "grocery");
 	const datetime = van.state(data.datetime || new Date().toISOString());
@@ -233,9 +234,11 @@ export const EditForm = (
 		const file = (fileInput as HTMLInputElement).files?.[0];
 		if (!file) {
 			statusMessage.val = "Please select a file to upload.";
+			statusType.val = "error";
 			return;
 		}
 		statusMessage.val = "Uploading and analyzing...";
+		statusType.val = "info";
 		const formData = new FormData();
 		formData.append("receipt", file);
 
@@ -269,13 +272,16 @@ export const EditForm = (
 				);
 			imageUrl.val = receipt.imageUrl || null;
 			statusMessage.val = "Analysis complete. Please review and save.";
+			statusType.val = "info";
 		} catch (error) {
 			statusMessage.val = `Error: ${(error instanceof Error && error.message) || "Analysis failed."}`;
+			statusType.val = "error";
 		}
 	};
 
 	const handleSave = async () => {
 		statusMessage.val = "Saving...";
+		statusType.val = "info";
 		try {
 			const isGrocery = type.val === "grocery";
 			const finalTotalAmount = isGrocery
@@ -310,6 +316,7 @@ export const EditForm = (
 		} catch (err) {
 			console.error("Error saving receipt:", err);
 			statusMessage.val = `Error: ${err instanceof Error ? err.message : err}`;
+			statusType.val = "error";
 		}
 	};
 
@@ -352,7 +359,7 @@ export const EditForm = (
 				fileInput,
 				button({ class: "md3-button" }, "Upload and Analyze"),
 			),
-			() => (statusMessage.val ? p({ class: "error" }, statusMessage.val) : ""),
+			() => (statusMessage.val ? p({ class: statusType.val }, statusMessage.val) : ""),
 		),
 		div(
 			{ class: "md3-card" },

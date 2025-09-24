@@ -14,11 +14,43 @@ export class ReceiptRoutes {
 		this.getUserFromToken = getUserFromToken;
 	}
 
+	private haveItemsChanged(existingItems: any[], newItems: any[]): boolean {
+		if (existingItems.length !== newItems.length) {
+			return true;
+		}
+
+		// Sort both arrays by name for consistent comparison
+		const sortedExisting = [...existingItems].sort((a, b) =>
+			a.productName.localeCompare(b.productName),
+		);
+		const sortedNew = [...newItems].sort((a, b) =>
+			a.name.localeCompare(b.name),
+		);
+
+		for (let i = 0; i < sortedExisting.length; i++) {
+			const existing = sortedExisting[i];
+			const newItem = sortedNew[i];
+
+			if (
+				existing.productName !== newItem.name ||
+				existing.quantity !== newItem.quantity ||
+				existing.unitPrice !== newItem.unitPrice ||
+				existing.productCategory !== (newItem.category || null)
+			) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	getRoutes(): Record<string, RouterTypes.RouteValue<string>> {
 		const {
 			receiptModel,
 			receiptItemModel,
 			productModel,
+			tagModel,
+			receiptTagModel,
 			handleNewReceiptUpload,
 		} = this.models;
 
@@ -144,6 +176,7 @@ export class ReceiptRoutes {
 					}
 					const items =
 						await receiptItemModel.getDetailedItemsByReceiptId(receiptId);
+					const tags = await receiptTagModel.getTagsForReceipt(receiptId);
 
 					return new Response(
 						JSON.stringify({
@@ -154,6 +187,7 @@ export class ReceiptRoutes {
 								quantity: item.quantity,
 								unitPrice: item.unitPrice,
 							})),
+							tags: tags.map((tag) => tag.name),
 						}),
 						{
 							headers: { "Content-Type": "application/json" },
@@ -180,33 +214,85 @@ export class ReceiptRoutes {
 							return new Response("Receipt not found", { status: 404 });
 						}
 
-						const { items, ...receiptData } = data;
+						const { items, tags, ...receiptData } = data;
 						await receiptModel.updateReceiptById(
 							receiptId,
 							user.id,
 							receiptData,
 						);
 
+						// Handle items - only update if they changed
 						if (items && Array.isArray(items)) {
-							// @ts-ignore
-							await receiptItemModel.deleteItemsByReceiptId(receiptId);
-							for (const item of items) {
-								const productId = await productModel.findOrCreateProduct({
-									name: item.name,
-									category: item.category || null,
-								});
-								await receiptItemModel.createItem({
-									...item,
+							const existingItems =
+								await receiptItemModel.getDetailedItemsByReceiptId(receiptId);
+
+							// Compare items to see if they changed
+							const itemsChanged = this.haveItemsChanged(existingItems, items);
+
+							if (itemsChanged) {
+								// @ts-ignore
+								await receiptItemModel.deleteItemsByReceiptId(receiptId);
+								for (const item of items) {
+									const productId = await productModel.findOrCreateProduct(
+										user.id,
+										{
+											name: item.name,
+											category: item.category || null,
+										},
+									);
+									await receiptItemModel.createReceiptItem({
+										...item,
+										receiptId,
+										productId,
+										lineTotal: item.quantity * item.unitPrice,
+									});
+								}
+							}
+						}
+
+						// Handle tags - diff-based update (only add/remove what changed)
+						if (tags && Array.isArray(tags)) {
+							const existingTags =
+								await receiptTagModel.getTagsForReceipt(receiptId);
+							const existingTagNames = new Set(
+								existingTags.map((tag) => tag.name),
+							);
+							const newTagNames = new Set(tags);
+
+							// Find tags to remove (exist in DB but not in new request)
+							const tagsToRemove = existingTags.filter(
+								(tag) => !newTagNames.has(tag.name),
+							);
+
+							// Find tags to add (exist in new request but not in DB)
+							const tagsToAdd = tags.filter(
+								(tagName) => !existingTagNames.has(tagName),
+							);
+
+							// Remove tags that are no longer needed
+							for (const tagToRemove of tagsToRemove) {
+								await receiptTagModel.removeTagFromReceipt(
 									receiptId,
-									productId,
-									lineTotal: item.quantity * item.unitPrice,
-								});
+									tagToRemove.id,
+								);
+							}
+
+							// Add new tags
+							if (tagsToAdd.length > 0) {
+								const newTagIds = await Promise.all(
+									tagsToAdd.map(async (tagName: string) => {
+										return await tagModel.findOrCreate(user.id, tagName);
+									}),
+								);
+								await receiptTagModel.addTagsToReceipt(receiptId, newTagIds);
 							}
 						}
 
 						const updatedReceipt = await receiptModel.getReceiptById(receiptId);
 						const updatedItems =
 							await receiptItemModel.getDetailedItemsByReceiptId(receiptId);
+						const updatedTags =
+							await receiptTagModel.getTagsForReceipt(receiptId);
 
 						return new Response(
 							JSON.stringify({
@@ -217,6 +303,7 @@ export class ReceiptRoutes {
 									quantity: item.quantity,
 									unitPrice: item.unitPrice,
 								})),
+								tags: updatedTags.map((tag) => tag.name),
 							}),
 							{
 								status: 200,

@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { DB } from "./client";
-import "./migration";
+import type { IDatabase } from "./client";
 
 // --- Interfaces for Data Models ---
 
@@ -74,7 +73,7 @@ export interface Card {
 }
 
 class Model {
-	constructor(protected db: DB) {}
+	constructor(protected db: IDatabase) {}
 }
 
 // --- Data Models and ORM-like Methods ---
@@ -87,7 +86,7 @@ export class UserModel extends Model {
 		photo: string | null = null,
 	): Promise<number> {
 		try {
-			const result = await this.db.sql()`
+			const result = await this.db.sql`
                 INSERT INTO users (username, email, password, photo)
                 VALUES (${username}, ${email}, ${password}, ${photo})
                 RETURNING id
@@ -102,8 +101,8 @@ export class UserModel extends Model {
 	async getUserById(id: number): Promise<User | null> {
 		try {
 			// Exclude password from the returned user object for security
-			const result =
-				await this.db.sql()`SELECT id, username, email, photo, "createdAt", "updatedAt" FROM users WHERE id = ${id}`;
+			const result = await this.db
+				.sql`SELECT id, username, email, photo, "createdAt", "updatedAt" FROM users WHERE id = ${id}`;
 			return (result[0] as User) || null;
 		} catch (error) {
 			console.error("Error getting user by ID:", error);
@@ -114,8 +113,8 @@ export class UserModel extends Model {
 	async getUserByEmail(email: string): Promise<User | null> {
 		try {
 			// Exclude password from the returned user object for security
-			const result =
-				await this.db.sql()`SELECT id, username, email, photo, "createdAt", "updatedAt" FROM users WHERE email = ${email}`;
+			const result = await this.db
+				.sql`SELECT id, username, email, photo, "createdAt", "updatedAt" FROM users WHERE email = ${email}`;
 			return (result[0] as User) || null;
 		} catch (error) {
 			console.error("Error getting user by email:", error);
@@ -128,8 +127,8 @@ export class UserModel extends Model {
 	): Promise<(User & { password: string }) | null> {
 		try {
 			// This method is for authentication purposes only
-			const result =
-				await this.db.sql()`SELECT * FROM users WHERE email = ${email}`;
+			const result = await this.db
+				.sql`SELECT * FROM users WHERE email = ${email}`;
 			return (result[0] as User & { password: string }) || null;
 		} catch (error) {
 			console.error("Error getting user by email for auth:", error);
@@ -144,7 +143,7 @@ export class ReceiptModel extends Model {
 		receipt: Omit<Receipt, "id" | "createdAt" | "updatedAt">,
 	): Promise<number> {
 		try {
-			const result = await this.db.sql()`
+			const result = await this.db.sql`
                 INSERT INTO receipts ("userId", type, "storeName", datetime, "imageUrl", "totalAmount", description, "cardId")
                 VALUES (${receipt.userId}, ${receipt.type}, ${receipt.storeName}, ${receipt.datetime}, ${receipt.imageUrl}, ${receipt.totalAmount}, ${receipt.description}, ${receipt.cardId})
                 RETURNING id
@@ -158,8 +157,7 @@ export class ReceiptModel extends Model {
 
 	async getReceiptById(id: number): Promise<Receipt | null> {
 		try {
-			const result =
-				await this.db.sql()`SELECT * FROM receipts WHERE id = ${id}`;
+			const result = await this.db.sql`SELECT * FROM receipts WHERE id = ${id}`;
 			return (result[0] as Receipt) || null;
 		} catch (error) {
 			console.error("Error getting receipt by ID:", error);
@@ -169,8 +167,8 @@ export class ReceiptModel extends Model {
 
 	async getReceiptsByUserId(userId: number): Promise<Receipt[]> {
 		try {
-			const result =
-				await this.db.sql()`SELECT * FROM receipts WHERE "userId" = ${userId} ORDER BY datetime DESC`;
+			const result = await this.db
+				.sql`SELECT * FROM receipts WHERE "userId" = ${userId} ORDER BY datetime DESC`;
 			return result as Receipt[];
 		} catch (error) {
 			console.error("Error getting receipts by user ID:", error);
@@ -180,15 +178,13 @@ export class ReceiptModel extends Model {
 
 	async getStoreNamesByUserId(userId: number): Promise<string[]> {
 		try {
-			const result = await this.db.sql()`
+			const result = (await this.db.sql`
                 SELECT DISTINCT "storeName"
                 FROM receipts
                 WHERE "userId" = ${userId} AND "storeName" IS NOT NULL
                 ORDER BY "storeName" ASC
-            `;
-			return result.map(
-				(row: { storeName: string }) => row.storeName as string,
-			);
+            `) as { storeName: string }[];
+			return result.map((row) => row.storeName);
 		} catch (error) {
 			console.error("Error getting store names by user ID:", error);
 			throw error;
@@ -201,26 +197,20 @@ export class ReceiptModel extends Model {
 		data: Partial<Omit<Receipt, "id" | "createdAt" | "updatedAt" | "userId">>,
 	): Promise<void> {
 		try {
-			const client = this.db.sql();
-			const columns = Object.keys(data) as (keyof typeof data)[];
+			const columns = Object.keys(data);
+			const values = Object.values(data);
 
 			if (columns.length === 0) {
 				return; // Nothing to update
 			}
 
-			// Use the sql helper to dynamically create SET clauses
-			// It automatically handles quoting and parameterization
-			const result = await client`UPDATE receipts SET ${client(
-				data,
-				...columns,
-			)}, "updatedAt" = CURRENT_TIMESTAMP WHERE id = ${id} AND "userId" = ${userId}`;
+			const setClauses = columns
+				.map((col, i) => `"${col}" = $${i + 1}`)
+				.join(", ");
 
-			if (result.rowCount === 0) {
-				// This can happen if the receipt ID doesn't exist or the userId doesn't match.
-				console.log(
-					`No receipt found with id ${id} for user ${userId} to update.`,
-				);
-			}
+			const sql = `UPDATE receipts SET ${setClauses}, "updatedAt" = CURRENT_TIMESTAMP WHERE id = $${columns.length + 1} AND "userId" = $${columns.length + 2}`;
+
+			await this.db.sql.unsafe(sql, [...values, id, userId]);
 		} catch (error) {
 			console.error("Error updating receipt by ID:", error);
 			throw error;
@@ -238,16 +228,13 @@ export class ProductModel extends Model {
 		>,
 	): Promise<number> {
 		try {
-			// Get the current client (which could be a transaction client or the main pool)
-			const client = this.db.sql();
-
-			const existingProduct =
-				await client`SELECT id FROM products WHERE name = ${product.name} AND "userId" = ${userId}`;
+			const existingProduct = await this.db
+				.sql`SELECT id FROM products WHERE name = ${product.name} AND "userId" = ${userId}`;
 			if (existingProduct.length > 0) {
 				return (existingProduct[0] as { id: number }).id;
 			}
 
-			const newProduct = await client`
+			const newProduct = await this.db.sql`
                 INSERT INTO products ("userId", name, category)
                 VALUES (${userId}, ${product.name}, ${product.category})
                 RETURNING id
@@ -261,8 +248,8 @@ export class ProductModel extends Model {
 
 	async getProductById(userId: number, id: number): Promise<Product | null> {
 		try {
-			const result =
-				await this.db.sql()`SELECT * FROM products WHERE id = ${id} AND "userId" = ${userId}`;
+			const result = await this.db
+				.sql`SELECT * FROM products WHERE id = ${id} AND "userId" = ${userId}`;
 			return (result[0] as Product) || null;
 		} catch (error) {
 			console.error("Error getting product by ID:", error);
@@ -272,8 +259,8 @@ export class ProductModel extends Model {
 
 	async getProductsByUserId(userId: number): Promise<Product[]> {
 		try {
-			const result =
-				await this.db.sql()`SELECT * FROM products WHERE "userId" = ${userId} ORDER BY name ASC`;
+			const result = await this.db
+				.sql`SELECT * FROM products WHERE "userId" = ${userId} ORDER BY name ASC`;
 			return result as Product[];
 		} catch (error) {
 			console.error("Error getting products by user ID:", error);
@@ -286,7 +273,8 @@ export class ProductModel extends Model {
 		price: number,
 	): Promise<void> {
 		try {
-			await this.db.sql()`UPDATE products SET "lastPrice" = ${price}, "updatedAt" = CURRENT_TIMESTAMP WHERE id = ${productId}`;
+			await this.db
+				.sql`UPDATE products SET "lastPrice" = ${price}, "updatedAt" = CURRENT_TIMESTAMP WHERE id = ${productId}`;
 		} catch (error) {
 			console.error("Error updating product last price:", error);
 			throw error;
@@ -300,7 +288,7 @@ export class ReceiptItemModel extends Model {
 		item: Omit<ReceiptItem, "id" | "createdAt" | "updatedAt">,
 	): Promise<number> {
 		try {
-			const result = await this.db.sql()`
+			const result = await this.db.sql`
                 INSERT INTO receipt_items ("receiptId", "productId", quantity, "unitPrice", "lineTotal")
                 VALUES (${item.receiptId}, ${item.productId}, ${item.quantity}, ${item.unitPrice}, ${item.lineTotal})
                 RETURNING id
@@ -314,8 +302,8 @@ export class ReceiptItemModel extends Model {
 
 	async getItemsByReceiptId(receiptId: number): Promise<ReceiptItem[]> {
 		try {
-			const result =
-				await this.db.sql()`SELECT * FROM receipt_items WHERE "receiptId" = ${receiptId}`;
+			const result = await this.db
+				.sql`SELECT * FROM receipt_items WHERE "receiptId" = ${receiptId}`;
 			return result as ReceiptItem[];
 		} catch (error) {
 			console.error("Error getting receipt items by receipt ID:", error);
@@ -330,7 +318,7 @@ export class ReceiptItemModel extends Model {
 		(ReceiptItem & { productName: string; productCategory: string | null })[]
 	> {
 		try {
-			const result = await this.db.sql()`
+			const result = await this.db.sql`
                 SELECT
                     ri.*,
                     p.name AS "productName",
@@ -359,7 +347,7 @@ export class ReceiptItemModel extends Model {
 		})[]
 	> {
 		try {
-			const result = await this.db.sql()`
+			const result = await this.db.sql`
 				SELECT
 					ri.*,
 					p.name AS "productName",
@@ -386,8 +374,8 @@ export class ReceiptItemModel extends Model {
 
 	async deleteItemsByReceiptId(receiptId: number): Promise<void> {
 		try {
-			const client = this.db.sql();
-			await client`DELETE FROM receipt_items WHERE "receiptId" = ${receiptId}`;
+			await this.db
+				.sql`DELETE FROM receipt_items WHERE "receiptId" = ${receiptId}`;
 		} catch (error) {
 			console.error("Error deleting receipt items by receipt ID:", error);
 			throw error;
@@ -403,16 +391,13 @@ export class TagModel extends Model {
 		parentId: number | null = null,
 	): Promise<number> {
 		try {
-			// Get the current client (which could be a transaction client or the main pool)
-			const client = this.db.sql();
-
-			const existingTag =
-				await client`SELECT id FROM tags WHERE "userId" = ${userId} AND name = ${name}`;
+			const existingTag = await this.db
+				.sql`SELECT id FROM tags WHERE "userId" = ${userId} AND name = ${name}`;
 			if (existingTag.length > 0) {
 				return (existingTag[0] as { id: number }).id;
 			}
 
-			const newTag = await client`
+			const newTag = await this.db.sql`
                 INSERT INTO tags ("userId", name, "parentId")
                 VALUES (${userId}, ${name}, ${parentId})
                 RETURNING id
@@ -426,8 +411,8 @@ export class TagModel extends Model {
 
 	async getTagsByUserId(userId: number): Promise<Tag[]> {
 		try {
-			const result =
-				await this.db.sql()`SELECT * FROM tags WHERE "userId" = ${userId} ORDER BY name ASC`;
+			const result = await this.db
+				.sql`SELECT * FROM tags WHERE "userId" = ${userId} ORDER BY name ASC`;
 			return result as Tag[];
 		} catch (error) {
 			console.error("Error getting tags by user ID:", error);
@@ -437,8 +422,8 @@ export class TagModel extends Model {
 
 	async getTagById(userId: number, id: number): Promise<Tag | null> {
 		try {
-			const result =
-				await this.db.sql()`SELECT * FROM tags WHERE id = ${id} AND "userId" = ${userId}`;
+			const result = await this.db
+				.sql`SELECT * FROM tags WHERE id = ${id} AND "userId" = ${userId}`;
 			return (result[0] as Tag) || null;
 		} catch (error) {
 			console.error("Error getting tag by ID:", error);
@@ -450,14 +435,14 @@ export class TagModel extends Model {
 		try {
 			await this.db.transaction(async (tx) => {
 				const tag =
-					await tx`SELECT id FROM tags WHERE id = ${tagId} AND "userId" = ${userId}`;
+					await tx.sql`SELECT id FROM tags WHERE id = ${tagId} AND "userId" = ${userId}`;
 				if (tag.length === 0) {
 					throw new Error(
 						"Tag not found or user does not have permission to delete it.",
 					);
 				}
-				await tx`DELETE FROM receipt_tags WHERE "tagId" = ${tagId}`;
-				await tx`DELETE FROM tags WHERE id = ${tagId}`;
+				await tx.sql`DELETE FROM receipt_tags WHERE "tagId" = ${tagId}`;
+				await tx.sql`DELETE FROM tags WHERE id = ${tagId}`;
 			});
 		} catch (error) {
 			console.error(
@@ -477,7 +462,8 @@ export class ReceiptTagModel extends Model {
 		}
 		try {
 			// "ON CONFLICT DO NOTHING" gracefully handles cases where the tag is already associated
-			await this.db.sql()`INSERT INTO receipt_tags ${tagIds.map((tagId) => ({ receiptId, tagId }))} ON CONFLICT DO NOTHING`;
+			await this.db
+				.sql`INSERT INTO receipt_tags ${tagIds.map((tagId) => ({ receiptId, tagId }))} ON CONFLICT DO NOTHING`;
 		} catch (error) {
 			console.error("Error adding tag to receipt:", error);
 			throw error;
@@ -486,7 +472,8 @@ export class ReceiptTagModel extends Model {
 
 	async removeTagFromReceipt(receiptId: number, tagId: number): Promise<void> {
 		try {
-			await this.db.sql()`DELETE FROM receipt_tags WHERE "receiptId" = ${receiptId} AND "tagId" = ${tagId}`;
+			await this.db
+				.sql`DELETE FROM receipt_tags WHERE "receiptId" = ${receiptId} AND "tagId" = ${tagId}`;
 		} catch (error) {
 			console.error("Error removing tag from receipt:", error);
 			throw error;
@@ -495,7 +482,7 @@ export class ReceiptTagModel extends Model {
 
 	async getTagsForReceipt(receiptId: number): Promise<Tag[]> {
 		try {
-			const result = await this.db.sql()`
+			const result = await this.db.sql`
                 SELECT t.* FROM tags t
                 JOIN receipt_tags rt ON t.id = rt."tagId"
                 WHERE rt."receiptId" = ${receiptId}
@@ -512,7 +499,7 @@ export class ReceiptTagModel extends Model {
 export class UserTokenModel extends Model {
 	async createToken(userId: number, hashedToken: string): Promise<void> {
 		try {
-			await this.db.sql()`
+			await this.db.sql`
 								INSERT INTO user_tokens ("userId", "hashedToken")
 								VALUES (${userId}, ${hashedToken})
 								RETURNING id
@@ -525,7 +512,7 @@ export class UserTokenModel extends Model {
 
 	async getTokenByUserId(userId: number): Promise<UserToken | null> {
 		try {
-			const result = await this.db.sql()`
+			const result = await this.db.sql`
 								SELECT * FROM user_tokens WHERE "userId" = ${userId}
 							`;
 			return (result[0] as UserToken) || null;
@@ -537,7 +524,7 @@ export class UserTokenModel extends Model {
 
 	async deleteTokenByUserId(userId: number): Promise<void> {
 		try {
-			await this.db.sql()`DELETE FROM user_tokens WHERE "userId" = ${userId}`;
+			await this.db.sql`DELETE FROM user_tokens WHERE "userId" = ${userId}`;
 		} catch (error) {
 			console.error("Error deleting user token by user ID:", error);
 			throw error;
@@ -548,8 +535,8 @@ export class UserTokenModel extends Model {
 export class CardModel extends Model {
 	async getCardsByUserId(userId: number): Promise<Card[]> {
 		try {
-			const result =
-				await this.db.sql()`SELECT * FROM cards WHERE "userId" = ${userId} ORDER BY name ASC`;
+			const result = await this.db
+				.sql`SELECT * FROM cards WHERE "userId" = ${userId} ORDER BY name ASC`;
 			return result as Card[];
 		} catch (error) {
 			console.error("Error getting cards by user ID:", error);
@@ -563,7 +550,7 @@ export class CardModel extends Model {
 		last4: string,
 	): Promise<number> {
 		try {
-			const result = await this.db.sql()`
+			const result = await this.db.sql`
 				INSERT INTO cards ("userId", name, last4)
 				VALUES (${userId}, ${name}, ${last4})
 				RETURNING id
@@ -577,7 +564,8 @@ export class CardModel extends Model {
 
 	async deleteCard(userId: number, cardId: number): Promise<void> {
 		try {
-			await this.db.sql()`DELETE FROM cards WHERE id = ${cardId} AND "userId" = ${userId}`;
+			await this.db
+				.sql`DELETE FROM cards WHERE id = ${cardId} AND "userId" = ${userId}`;
 		} catch (error) {
 			console.error("Error deleting card:", error);
 			throw error;
@@ -585,7 +573,7 @@ export class CardModel extends Model {
 	}
 }
 
-export function getModels(db: DB) {
+export function getModels(db: IDatabase) {
 	const userModel = new UserModel(db);
 	const receiptModel = new ReceiptModel(db);
 	const productModel = new ProductModel(db);
@@ -605,9 +593,9 @@ export function getModels(db: DB) {
 				const newReceiptId = await receiptModel.createReceipt({
 					...receiptData,
 					userId: userId,
-					datetime: new Date(receiptData.datetime),
+					datetime: receiptData.datetime,
 				});
-				console.log(newReceiptId);
+				console.log("qwe", newReceiptId);
 
 				// Assuming receiptData.items and receiptData.tags exist
 				for (const item of receiptData.items) {
@@ -648,7 +636,7 @@ export function getModels(db: DB) {
 
 	async function refreshToken(userId: number): Promise<string> {
 		const token = await db.transaction(async () => {
-			const token = await randomBytes(32);
+			const token = randomBytes(32);
 			const hashedToken = await Bun.password.hash(token);
 			await userTokenModel.deleteTokenByUserId(userId);
 			await userTokenModel.createToken(userId, hashedToken);

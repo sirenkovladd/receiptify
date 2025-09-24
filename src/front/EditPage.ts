@@ -10,7 +10,7 @@ const EditPage = () => {
 	const status = van.state("Loading...");
 	van.derive(() => {
 		const id = routerParam.val.id;
-		if (id && id !== selectedReceipt.val?.id) {
+		if (id && id !== selectedReceipt.val?.id?.toString()) {
 			selectedReceipt.val = null; // Reset before fetching
 			status.val = "Loading...";
 			fetch(`/api/receipts/${id}`)

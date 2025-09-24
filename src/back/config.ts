@@ -15,8 +15,21 @@ export const PREDICTION_MODEL = getEnvVariable(
 	"gemini-1.5-flash",
 );
 
+export const DB_TYPE = getEnvVariable("DB_TYPE", "postgres") as
+	| "postgres"
+	| "duckdb";
+export const dbPath = getEnvVariable("DB_PATH", ":memory:");
+
+export const dbConfig = {
+	type: DB_TYPE,
+	dbPath,
+};
+
 const preSecretKeyHex = getEnvVariable("ENCRYPTION_KEY");
 export const secretKeyHex = Buffer.from(preSecretKeyHex, "base64url");
+
+export const mockAnalyzer =
+	getEnvVariable("USE_MOCK_ANALYZER", "false") === "true";
 
 if (secretKeyHex.length !== 32) {
 	throw new Error(

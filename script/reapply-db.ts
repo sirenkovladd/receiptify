@@ -1,25 +1,26 @@
-import { DB } from "../src/back/db/client";
+import { dbConfig } from "../src/back/config";
+import { getInstance } from "../src/back/db/client";
 import { runMigrations } from "../src/back/db/migration";
 
 async function reapplyDb() {
 	try {
-		const db = new DB({});
+		const db = await getInstance(dbConfig);
 		console.log("Starting database reset...");
 
 		// 1. Get all table names from the public schema
-		const tables = await db.sql()`
-      SELECT tablename
-      FROM pg_tables
-      WHERE schemaname = 'public'
+		const tables = await db.sql`
+      SELECT table_name
+      FROM information_schema.tables
+      WHERE is_insertable_into = 'YES'
     `;
 
 		if (tables.length > 0) {
 			// 2. Drop all tables
 			const tableNames = tables
-				.map((t) => `"${(t as { tablename: string }).tablename}"`)
+				.map((t) => `"${(t as { table_name: string }).table_name}"`)
 				.join(", ");
 			console.log(`Dropping tables: ${tableNames}...`);
-			await db.sql().unsafe(`DROP TABLE IF EXISTS ${tableNames} CASCADE`);
+			await db.sql.unsafe(`DROP TABLE IF EXISTS ${tableNames} CASCADE`);
 			console.log("All tables dropped successfully.");
 		} else {
 			console.log("No tables found to drop.");
@@ -27,7 +28,7 @@ async function reapplyDb() {
 
 		// 3. Re-run migrations
 		console.log("Applying migrations...");
-		await runMigrations(db.sql());
+		await runMigrations(db);
 		console.log("Migrations applied successfully.");
 
 		console.log("Database reset complete!");

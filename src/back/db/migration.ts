@@ -1,6 +1,6 @@
 // --- Database Migrations ---
 
-import type { SQL } from "bun";
+import type { Queryable } from "./client";
 
 // Define SQL statements for database schema creation and updates.
 // Each string in this array represents a single migration step.
@@ -84,9 +84,8 @@ const migrations = [
 const MIGRATION_ADVISORY_LOCK_KEY = 13371337;
 
 // Function to apply database migrations safely
-export let runMigrations = async (client: SQL) => {
+export let runMigrations = async (sql: Queryable) => {
 	runMigrations = async () => {};
-	using sql = await client.reserve();
 	// console.log("Attempting to acquire migration lock...");
 	// Acquire a session-level advisory lock. This will wait until the lock is available.
 	await sql`SELECT pg_advisory_lock(${MIGRATION_ADVISORY_LOCK_KEY})`;
@@ -120,9 +119,5 @@ export let runMigrations = async (client: SQL) => {
 	} catch (error) {
 		console.error("A migration failed to apply:", error);
 		throw error; // Stop the application if a migration fails
-	} finally {
-		// Always release the lock, whether migrations succeeded or failed.
-		// await sql`SELECT pg_advisory_unlock(${MIGRATION_ADVISORY_LOCK_KEY})`;
-		// console.log("Migration lock released.");
 	}
 };

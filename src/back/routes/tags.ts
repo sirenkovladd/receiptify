@@ -78,7 +78,7 @@ export class TagRoutes {
 						return new Response("Failed to delete tag", { status: 500 });
 					}
 				},
-			},
+			} as RouterTypes.RouteValue<"/api/tags/:id">,
 			"/api/receipts/:id/tags": {
 				POST: async (req) => {
 					const token = req.cookies.get("authUser");
@@ -104,7 +104,7 @@ export class TagRoutes {
 						});
 					}
 				},
-			},
+			} as RouterTypes.RouteValue<"/api/receipts/:id/tags">,
 			"/api/receipts/:receiptId/tags/:tagId": {
 				DELETE: async (req) => {
 					const token = req.cookies.get("authUser");
@@ -126,7 +126,7 @@ export class TagRoutes {
 						});
 					}
 				},
-			},
+			} as RouterTypes.RouteValue<"/api/receipts/:receiptId/tags/:tagId">,
 		};
 	}
 }

@@ -1,5 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
-import { GEMINI_API_KEY, PREDICTION_MODEL } from "./config";
+import { GEMINI_API_KEY, mockAnalyzer, PREDICTION_MODEL } from "./config";
 
 const genAI = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
 
@@ -104,7 +104,7 @@ export async function analyzeReceipt(
 	imageBase64: string,
 	mimeType: string,
 ): Promise<ParsedReceipt> {
-	if (imageBase64) {
+	if (mockAnalyzer) {
 		return mockResponse;
 	}
 	const prompt = `

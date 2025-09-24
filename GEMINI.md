@@ -15,12 +15,39 @@ Receiptify is a web application for managing receipts. Users can upload receipt 
   - Avoid using the `any` type. Strive for strong typing to improve code clarity and maintainability.
   - Prevent assignments within expressions to enhance code readability and reduce potential for bugs.
 
+## Prompting Guidelines
+
+When interacting with the Gemini assistant, follow these guidelines to get the best results:
+
+*   **Be Clear and Specific**: Instead of "fix the bug", describe the bug, how to reproduce it, and the expected behavior.
+*   **Provide Context**: Mention the relevant files, functions, or components.
+*   **Define the Persona**: "Act as a senior software engineer and review this code for potential issues."
+*   **Specify the Output Format**: "Provide the output as a numbered list." or "Generate the code in a single block."
+*   **Use Delimiters**: Use markdown code blocks for code snippets.
+*   **Provide Examples (Few-Shot Prompting)**:
+    *   "Here's an example of a good component, please create a new one that follows the same pattern."
+*   **Break Down Complex Tasks**: Instead of "build the authentication system", break it down into smaller steps:
+    1.  "Create the database schema for users."
+    2.  "Implement the login endpoint."
+    3.  "Create the login page."
+
+### Examples
+
+*   **Bad Prompt**: "Add a new feature."
+*   **Good Prompt**: "I want to add a new feature to the `DashboardPage.ts` component. Please add a button that, when clicked, shows an alert with the message 'Hello, World!'. The button should be styled using the Material Design 3 guidelines."
+
+*   **Bad Prompt**: "My code is not working."
+*   **Good Prompt**: "I'm getting an error in the `src/back/routes/auth.ts` file. When I try to log in, I get a '500 Internal Server Error'. Here's the code for the `login` function: ... Can you help me debug this?"
+
 ## Code Quality
 
 The project uses [Biome](https://biomejs.dev/) for code formatting and linting. To ensure code quality and consistency, please run the following commands regularly:
 
 *   **`bun run lint`**: Checks for linting errors and formatting issues.
 *   **`bun run lint:fix`**: Automatically fixes linting errors and formatting issues.
+*   **`bun run type:check`**: Runs TypeScript validation.
+
+After making changes, please run **`bun run after-change`** to automatically format your code and check for type errors.
 
 ## Backend
 
@@ -30,7 +57,7 @@ The backend is built with Bun and serves a JSON API.
 
 *   **Runtime:** [Bun](https://bun.sh/)
 *   **Routing:** A custom router implementation in `src/back/router.ts` is used to define API endpoints. It maps URL patterns to handler functions.
-*   **Database:** PostgreSQL is used for the database. The schema is defined and migrated in `src/back/db/migration.ts`. The application uses the `bun:sql` module to interact with the database.
+*   **Database:** PostgreSQL is used for the database. The schema is defined and migrated in `src/back/db/migration.ts`. The application uses the `bun:sql` module to interact with the database. You can also use DuckDB by setting the `DB_TYPE` environment variable to `duckdb`. The migrations for DuckDB are located in `src/back/db/duckdb-migration.ts`.
 *   **Authentication:** Session-based authentication is implemented. The server creates a session token upon successful login, which is stored in an HTTP-only cookie. The `crypto` module (`src/back/crypto.ts`) is used to encrypt and decrypt session data.
 *   **Receipt Analysis:** The Google Gemini API (`@google/genai`) is used to analyze receipt images. The `src/back/analyzer.ts` file contains the logic for sending requests to the Gemini API and parsing the response.
 

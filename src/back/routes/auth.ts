@@ -1,5 +1,5 @@
-import { randomBytes } from "node:crypto";
 import type { RouterTypes } from "bun";
+import { randomBytes } from "node:crypto";
 import { encrypt } from "../crypto";
 import type { Models, User } from "../db";
 
@@ -45,6 +45,7 @@ export class AuthRoutes {
 									httpOnly: true,
 									sameSite: "lax",
 								});
+								console.log(userSession);
 								return new Response(JSON.stringify(userSession), {
 									status: 200,
 									headers: {

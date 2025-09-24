@@ -13,12 +13,14 @@ import {
 	Tooltip,
 } from "chart.js";
 import van, { type State } from "vanjs-core";
-import type { Card, Receipt } from "./main";
+import type { Card } from "../back/db";
+import type { Receipt } from "./main";
 import {
 	cardsList,
 	fetchCards,
 	fetchStoreNames,
 	jumpPath,
+	NavLink,
 	selectedReceipt,
 	storeNamesList,
 	tagsList,
@@ -119,7 +121,7 @@ const ReceiptsTable = (receipts: Receipt[]) => {
 								: null, // Example for a "Receipt" chip
 						),
 					),
-					td(`${parseFloat(receipt.totalAmount).toFixed(2)}`),
+					td(`${parseFloat(receipt.totalAmount.toString()).toFixed(2)}`),
 					td(
 						cardsList.val.find((card) => card.id === receipt.cardId)?.name ||
 							"Default",
@@ -200,65 +202,71 @@ const CardsSidebar = ({
 			},
 			"All Cards",
 		),
-		ul(() =>
-			cardsList.val.map((card) =>
-				li(
-					{
-						class: () =>
-							selectedCardId.val === card.id ? "card-item active" : "card-item",
-						onclick: () => filterCardId(card.id),
-					},
-					() =>
-						editingCard.val?.id === card.id
-							? form(
-									{ onsubmit: saveCard },
-									input({
-										type: "text",
-										value: editingCard.val.name,
-										oninput: (e) => {
-											editingCard.val = {
-												...editingCard.val,
-												name: e.target.value,
-											};
-										},
-									}),
-									input({
-										type: "text",
-										value: editingCard.val.last4,
-										oninput: (e) => {
-											editingCard.val = {
-												...editingCard.val,
-												last4: e.target.value,
-											};
-										},
-									}),
-									button({ type: "submit" }, "Save"),
-									button({ type: "button", onclick: cancelEditing }, "Cancel"),
-								)
-							: div(
-									span(card.name),
-									button(
-										{
-											onclick: (e) => {
-												e.stopPropagation();
-												startEditing(card);
+		() =>
+			ul(
+				cardsList.val.map((card) =>
+					li(
+						{
+							class: () =>
+								selectedCardId.val === card.id
+									? "card-item active"
+									: "card-item",
+							onclick: () => filterCardId(card.id),
+						},
+						() =>
+							editingCard.val?.id === card.id
+								? form(
+										{ onsubmit: saveCard },
+										input({
+											type: "text",
+											value: editingCard.val.name,
+											oninput: (e) => {
+												editingCard.val = {
+													...editingCard.val,
+													name: e.target.value,
+												};
 											},
-										},
-										"Edit",
-									),
-									button(
-										{
-											onclick: (e) => {
-												e.stopPropagation();
-												deleteCard(card.id);
+										}),
+										input({
+											type: "text",
+											value: editingCard.val.last4,
+											oninput: (e) => {
+												editingCard.val = {
+													...editingCard.val,
+													last4: e.target.value,
+												};
 											},
-										},
-										"Delete",
+										}),
+										button({ type: "submit" }, "Save"),
+										button(
+											{ type: "button", onclick: cancelEditing },
+											"Cancel",
+										),
+									)
+								: div(
+										span(card.name),
+										button(
+											{
+												onclick: (e) => {
+													e.stopPropagation();
+													startEditing(card);
+												},
+											},
+											"Edit",
+										),
+										button(
+											{
+												onclick: (e) => {
+													e.stopPropagation();
+													deleteCard(card.id);
+												},
+											},
+											"Delete",
+										),
 									),
-								),
+					),
 				),
 			),
-		),
 		form(
 			{ onsubmit: addCard },
 			input({
@@ -539,14 +547,12 @@ const TransactionTaab = ({
 			},
 		),
 		// Floating Action Button
-		button(
+		NavLink(
 			{
+				path: "/add",
 				class: "md3-fab",
-				onclick: () => {
-					window.location.hash = "#/add";
-				},
 			},
-			div({ innerHTML: "➕" }),
+			div({ innerHTML: "+" }),
 		),
 	);
 };
@@ -577,7 +583,7 @@ const AnalyticsTab = ({ receipts }: { receipts: State<Receipt[]> }) => {
 			const spendingOverTimeData = data.reduce(
 				(acc, r) => {
 					const date = new Date(r.datetime).toLocaleDateString();
-					acc[date] = (acc[date] || 0) + parseFloat(r.totalAmount);
+					acc[date] = (acc[date] || 0) + parseFloat(r.totalAmount.toString());
 					return acc;
 				},
 				{} as Record<string, number>,
@@ -613,7 +619,8 @@ const AnalyticsTab = ({ receipts }: { receipts: State<Receipt[]> }) => {
 			const spendingByCategoryData = data.reduce(
 				(acc, r) => {
 					const category = r.type || "Other";
-					acc[category] = (acc[category] || 0) + parseFloat(r.totalAmount);
+					acc[category] =
+						(acc[category] || 0) + parseFloat(r.totalAmount.toString());
 					return acc;
 				},
 				{} as Record<string, number>,
@@ -658,7 +665,7 @@ const AnalyticsTab = ({ receipts }: { receipts: State<Receipt[]> }) => {
 			const spendingByStoreData = data.reduce(
 				(acc, r) => {
 					const store = r.storeName || "Other";
-					acc[store] = (acc[store] || 0) + parseFloat(r.totalAmount);
+					acc[store] = (acc[store] || 0) + parseFloat(r.totalAmount.toString());
 					return acc;
 				},
 				{} as Record<string, number>,
@@ -792,12 +799,18 @@ const DashboardPage = () => {
 		}
 	});
 
+	let loaded = false;
 	const fetchReceipts = async () => {
 		try {
 			loading.val = true;
 			error.val = null;
+			if (loaded) {
+				return;
+			}
 			const response = await fetch("/api/receipts");
+			loaded = true;
 			if (!response.ok) {
+				loaded = false;
 				throw new Error("Failed to fetch receipts");
 			}
 			receipts.val = await response.json();
@@ -809,12 +822,18 @@ const DashboardPage = () => {
 		}
 	};
 
+	let loadedProducts = false;
 	const fetchProducts = async () => {
 		try {
 			productsLoading.val = true;
 			productsError.val = null;
+			if (loadedProducts) {
+				return;
+			}
+			loadedProducts = true;
 			const response = await fetch("/api/products");
 			if (!response.ok) {
+				loadedProducts = false;
 				throw new Error("Failed to fetch products");
 			}
 			const data = await response.json();
@@ -841,9 +860,11 @@ const DashboardPage = () => {
 				(!filterDateTo.val ||
 					new Date(r.datetime) <= new Date(filterDateTo.val)) &&
 				(!filterMinAmount.val ||
-					parseFloat(r.totalAmount) >= parseFloat(filterMinAmount.val)) &&
+					parseFloat(r.totalAmount.toString()) >=
+						parseFloat(filterMinAmount.val)) &&
 				(!filterMaxAmount.val ||
-					parseFloat(r.totalAmount) <= parseFloat(filterMaxAmount.val)) &&
+					parseFloat(r.totalAmount.toString()) <=
+						parseFloat(filterMaxAmount.val)) &&
 				(!filterType.val || r.type === filterType.val) &&
 				(!filterStore.val ||
 					r.storeName?.toLowerCase().includes(filterStore.val.toLowerCase())) &&
@@ -890,7 +911,7 @@ const DashboardPage = () => {
 
 	const totalAmount = van.derive(() => {
 		return filteredAndSortedReceipts.val.reduce((sum, receipt) => {
-			return sum + parseFloat(receipt.totalAmount);
+			return sum + parseFloat(receipt.totalAmount.toString());
 		}, 0);
 	});
 
